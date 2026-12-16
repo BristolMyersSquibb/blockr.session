@@ -141,7 +141,8 @@ connect_pin_records <- function(backend, items) {
       id = item$name,
       name = connect_item_title(item),
       user = connect_item_owner(backend, item),
-      saved = connect_item_saved(item)
+      saved = connect_item_saved(item),
+      owner = connect_item_owner(backend, item)
     )
   }
 
@@ -383,6 +384,12 @@ rack_upload.pins_board_connect <- function(backend, path, id, name = NULL,
 
   if (not_null(content_hash)) {
     metadata[["content_hash"]] <- content_hash
+  }
+
+  if (not_null(session_user())) {
+    # An unreadable latest version is not a new workflow: no created_by then.
+    stored <- tryCatch(pin_stored_meta(backend, id), error = function(e) list())
+    metadata <- c(metadata, pin_user_meta(stored))
   }
 
   log_debug("Connect pin upload target {qualified}")

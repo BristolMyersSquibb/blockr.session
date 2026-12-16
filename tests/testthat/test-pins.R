@@ -2039,3 +2039,69 @@ test_that("rack_find_users pages through every result", {
   expect_equal(chr_xtr(users, "username"), c("user_1", "user_2", "user_3"))
   expect_equal(requested, c(1L, 2L))
 })
+
+# saved_by / created_by -----------------------------------------------------
+
+signed_in <- function(user) {
+  session <- shiny::MockShinySession$new()
+  session$user <- user
+  session
+}
+
+test_that("a save records who saved it and who created the workflow", {
+
+  backend <- pins::board_temp(versioned = TRUE)
+  id <- new_rack_id_pins("owned")
+
+  shiny::withReactiveDomain(signed_in("ann"), {
+    rack_create(backend, list(blocks = list(a = 1)), id = "owned", name = "O")
+  })
+  Sys.sleep(1.1)
+  shiny::withReactiveDomain(signed_in("bob"), {
+    rack_append(id, backend, list(blocks = list(a = 2)))
+  })
+
+  meta <- pins::pin_meta(backend, "owned")$user
+  expect_identical(meta$saved_by, "bob")
+  expect_identical(meta$created_by, "ann")
+
+  record <- rack_list(backend)[[1L]]
+  expect_identical(record$owner, "ann")
+  expect_identical(record$saved_by, "bob")
+
+  versions <- rack_info(id, backend)
+  expect_identical(version_saved_by(id, backend, versions), c("bob", "ann"))
+})
+
+test_that("without a signed-in user nothing is recorded", {
+
+  backend <- pins::board_temp(versioned = TRUE)
+  id <- new_rack_id_pins("anon")
+
+  rack_create(backend, list(blocks = list(a = 1)), id = "anon", name = "A")
+
+  meta <- pins::pin_meta(backend, "anon")$user
+  expect_null(meta$saved_by)
+  expect_null(meta$created_by)
+  expect_null(rack_list(backend)[[1L]]$owner)
+  expect_identical(
+    version_saved_by(id, backend, rack_info(id, backend)),
+    NA_character_
+  )
+})
+
+test_that("saving a workflow from before the record does not make an owner", {
+
+  backend <- pins::board_temp(versioned = TRUE)
+  id <- new_rack_id_pins("legacy")
+
+  rack_create(backend, list(blocks = list(a = 1)), id = "legacy", name = "L")
+  Sys.sleep(1.1)
+  shiny::withReactiveDomain(signed_in("bob"), {
+    rack_append(id, backend, list(blocks = list(a = 2)))
+  })
+
+  meta <- pins::pin_meta(backend, "legacy")$user
+  expect_identical(meta$saved_by, "bob")
+  expect_null(meta$created_by)
+})

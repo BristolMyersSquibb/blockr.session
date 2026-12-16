@@ -753,6 +753,11 @@ manage_project_server <- function(id, board, ...) {
             error = function(e) NULL
           )
 
+          if (!is.null(versions) && nrow(versions) > 0L) {
+            versions <- with_saved_by(versions[seq_len(min(nrow(versions), 3)), ],
+                                      id, backend)
+          }
+
           if (is.null(versions) || nrow(versions) == 0L) {
             return(
               tags$div(class = "blockr-history-empty", "No versions found")
@@ -785,7 +790,8 @@ manage_project_server <- function(id, board, ...) {
                 tags$div(
                   class = "blockr-workflow-meta",
                   version_id_span(v),
-                  if (is_current) " (Current)"
+                  if (is_current) " (Current)",
+                  version_saved_by_span(v)
                 )
               )
             }
@@ -1340,7 +1346,11 @@ workflow_item <- function(wf, backend, ns) {
     tags$div(
       class = "blockr-workflow-item-content",
       tags$div(class = "blockr-workflow-name", wf$name),
-      tags$div(class = "blockr-workflow-meta", record_time_ago(wf))
+      tags$div(
+        class = "blockr-workflow-meta",
+        record_time_ago(wf),
+        record_owner_span(wf)
+      )
     ),
     tags$a(
       class = "blockr-open-newtab",
@@ -1568,7 +1578,13 @@ workflow_modal_row <- function(wf, selected, backend, ns, expanded = FALSE) {
         checked = if (wf$id %in% selected) "checked"
       )
     ),
-    tags$td(class = "blockr-wf-name", wf$name),
+    tags$td(
+      class = "blockr-wf-name",
+      wf$name,
+      if (not_null(record_owner_span(wf))) {
+        tags$div(class = "blockr-wf-owner", record_owner_span(wf))
+      }
+    ),
     tags$td(class = "blockr-wf-time", record_time_ago(wf)),
     tags$td(
       class = "blockr-wf-action",
@@ -1789,9 +1805,48 @@ version_is_current <- function(i, version, active_version, is_active = TRUE) {
 
 record_versions <- function(wf, backend) {
   tryCatch(
-    rack_info(as_rack_id(wf, backend), backend),
+    with_saved_by(rack_info(as_rack_id(wf, backend), backend),
+                  as_rack_id(wf, backend), backend),
     error = function(e) NULL
   )
+}
+
+# rack_info() plus who saved each version, when the backend knows it.
+with_saved_by <- function(versions, id, backend) {
+
+  if (is.null(versions) || nrow(versions) == 0L) {
+    return(versions)
+  }
+
+  versions$saved_by <- tryCatch(
+    version_saved_by(id, backend, versions),
+    error = function(e) rep(NA_character_, nrow(versions))
+  )
+
+  versions
+}
+
+# The owner of a workflow, when the backend records one, after its time.
+record_owner_span <- function(wf) {
+
+  owner <- wf$owner
+
+  if (!is_string(owner) || !nzchar(owner)) {
+    return(NULL)
+  }
+
+  tags$span(class = "blockr-workflow-owner", owner)
+}
+
+version_saved_by_span <- function(v) {
+
+  user <- v$saved_by
+
+  if (!is_string(user) || is.na(user) || !nzchar(user)) {
+    return(NULL)
+  }
+
+  tags$span(class = "blockr-wf-version-by", paste("by", user))
 }
 
 float_to_front <- function(workflows, id) {
@@ -1868,6 +1923,7 @@ version_subrow <- function(wf, v, i, is_active, active_version, backend, ns) {
     tags$td(
       class = "blockr-wf-name blockr-wf-subrow-name",
       version_id_span(v),
+      version_saved_by_span(v),
       if (is_current) {
         tags$span(class = "blockr-version-badge", "(Current)")
       }

@@ -560,6 +560,29 @@
   color: #6b7280;
 }
 
+/* Who saved a version, after its id; the owner of a workflow, after its time
+   in the menu and under its name in the listing. */
+.blockr-wf-version-by {
+  margin-left: 0.5rem;
+  font-size: var(--blockr-font-size-xs);
+  color: var(--blockr-color-text-muted);
+}
+
+.blockr-workflow-owner::before {
+  content: "\00b7";
+  margin: 0 0.35em;
+}
+
+.blockr-wf-owner {
+  font-size: var(--blockr-font-size-xs);
+  color: var(--blockr-color-text-muted);
+}
+
+.blockr-wf-owner .blockr-workflow-owner::before {
+  content: none;
+  margin: 0;
+}
+
 /* Reserve the Load/Delete slots on the current version row so the remaining
    actions stay column-aligned with the other rows. */
 .blockr-wf-slot-hidden {

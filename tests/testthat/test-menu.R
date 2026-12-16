@@ -426,3 +426,43 @@ test_that("save-as prefills the current id plus -copy as the default (#99)", {
     )
   )
 })
+
+test_that("the workflow lists show the owner and who saved each version", {
+
+  backend <- pins::board_temp(versioned = TRUE)
+  ns <- NS("project")
+
+  wf <- new_rack_record(id = "wf-01", name = "alpha", saved = Sys.time(),
+                        owner = "ann")
+  versions <- data.frame(
+    version = c("v2", "v1"),
+    created = Sys.time() - c(60, 120),
+    ref = c("bbb", "aaa"),
+    saved_by = c("bob", NA)
+  )
+
+  html <- function(x) xml2::read_html(as.character(x))
+  text <- function(doc, cls) {
+    xml2::xml_text(xml2::xml_find_all(
+      doc, sprintf("//*[contains(@class, '%s')]", cls)
+    ))
+  }
+
+  expect_identical(text(html(workflow_item(wf, backend, ns)),
+                        "blockr-workflow-owner"), "ann")
+  expect_identical(
+    text(html(tags$table(workflow_modal_row(wf, character(), backend, ns))),
+         "blockr-workflow-owner"),
+    "ann"
+  )
+  expect_identical(
+    text(html(tags$table(version_subrows(wf, versions, TRUE, NULL, backend, ns))),
+         "blockr-wf-version-by"),
+    "by bob"
+  )
+
+  # Nothing shown where nothing is known.
+  bare <- new_rack_record(id = "wf-02", name = "beta", saved = Sys.time())
+  expect_length(text(html(workflow_item(bare, backend, ns)),
+                     "blockr-workflow-owner"), 0L)
+})

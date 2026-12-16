@@ -54,6 +54,11 @@ format.rack_id_pins <- function(x, ...) {
 # rack_name / rack_rename ---------------------------------------------------
 
 pin_stored_name <- function(backend, id) {
+  pin_stored_meta(backend, id)$name
+}
+
+# The user metadata of a pin's latest version, NULL when it has none.
+pin_stored_meta <- function(backend, id) {
 
   info <- rack_info(id, backend)
 
@@ -62,7 +67,32 @@ pin_stored_name <- function(backend, id) {
   }
 
   meta <- pins::pin_meta(backend, pin_name(id), info$version[1L])
-  meta$user$name
+  coal(meta$user, list(), fail_all = FALSE)
+}
+
+# Who saved a version and who created the workflow, for a pin's user metadata:
+# `saved_by` is the user signed in to the app (`session$user`), `created_by`
+# that of the first version, carried on to later ones. Nothing is written
+# without a signed-in user, and a workflow saved before this was recorded gets
+# no `created_by`: the first one to save it again did not create it.
+pin_user_meta <- function(stored, session = get_session()) {
+
+  user <- session_user(session)
+
+  if (is.null(user)) {
+    return(list())
+  }
+
+  created_by <- if (is.null(stored)) user else stored$created_by
+
+  c(list(saved_by = user), if (not_null(created_by)) list(created_by = created_by))
+}
+
+session_user <- function(session = get_session()) {
+
+  user <- if (not_null(session)) session$user
+
+  if (is_string(user) && nzchar(user)) user else NULL
 }
 
 #' @export
@@ -166,10 +196,13 @@ as_rack_records.data.frame <- function(x, ...) {
   lapply(
     seq_len(nrow(x)),
     function(i) {
+      user <- x$meta[[i]]$user
       new_rack_record(
         id = x$name[i],
-        name = coal(x$meta[[i]]$user$name, x$name[i], fail_all = FALSE),
-        saved = x$created[i]
+        name = coal(user$name, x$name[i], fail_all = FALSE),
+        saved = x$created[i],
+        owner = user$created_by,
+        saved_by = user$saved_by
       )
     }
   )
@@ -290,6 +323,41 @@ empty_version_info <- function() {
   )
 }
 
+# Who saved each version (`versions` as from rack_info()), NA where unknown.
+# Read only for the version lists the user opens, not in rack_info(), which
+# every save calls.
+version_saved_by <- function(id, backend, versions) {
+  UseMethod("version_saved_by", backend)
+}
+
+#' @export
+version_saved_by.default <- function(id, backend, versions) {
+  rep(NA_character_, nrow(versions))
+}
+
+#' @export
+version_saved_by.pins_board <- function(id, backend, versions) {
+  vapply(
+    versions$version,
+    function(version) {
+      meta <- tryCatch(
+        pins::pin_meta(backend, pin_name(id), version),
+        error = function(e) NULL
+      )
+      user <- meta$user$saved_by
+      if (is_string(user)) user else NA_character_
+    },
+    character(1L),
+    USE.NAMES = FALSE
+  )
+}
+
+# One request per version on Connect: not worth it for a list.
+#' @export
+version_saved_by.pins_board_connect <- function(id, backend, versions) {
+  rep(NA_character_, nrow(versions))
+}
+
 #' @export
 rack_info.rack_id_pins <- function(id, backend, ...) {
 
@@ -370,7 +438,9 @@ rack_upload.pins_board <- function(backend, path, id, name = NULL,
 
   slug <- pin_name(id)
 
-  display <- coal(name, pin_stored_name(backend, id), fail_all = FALSE)
+  stored <- pin_stored_meta(backend, id)
+
+  display <- coal(name, stored$name, fail_all = FALSE)
 
   metadata <- list(format = "v1")
 
@@ -381,6 +451,8 @@ rack_upload.pins_board <- function(backend, path, id, name = NULL,
   if (not_null(content_hash)) {
     metadata[["content_hash"]] <- content_hash
   }
+
+  metadata <- c(metadata, pin_user_meta(stored))
 
   log_debug("Pin upload target {slug}")
 

@@ -1,5 +1,14 @@
 # blockr.session 0.1.1
 
+* Saving a workflow to a pins board records the user signed in to the app
+  (`session$user`): who saved the version (`saved_by`) and, from its first
+  version on, who created the workflow (`created_by`), in the version's
+  metadata. The workflow menu and listing show the owner after the save time
+  and under the name, and each version in the listing and in the save menu
+  shows who saved it. On Posit Connect the owner is the content owner, and
+  versions do not show who saved them (that would cost a request each).
+  Workflows saved before, or with no signed-in user, show neither.
+
 * The navbar's piece is now the workflow: its name ("Untitled workflow" until
   it is first saved) and a save menu beside it, with the drafts notice and the
   save status between them. The name's menu switches to another workflow and
