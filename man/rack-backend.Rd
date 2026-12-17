@@ -8,6 +8,7 @@
 \alias{rack_name}
 \alias{rack_rename}
 \alias{rack_exists}
+\alias{rack_can_save}
 \alias{rack_list}
 \alias{as_rack_id}
 \alias{rack_info}
@@ -37,6 +38,8 @@ rack_name(id, backend, ...)
 rack_rename(id, backend, name, ...)
 
 rack_exists(id, backend, ...)
+
+rack_can_save(id, backend, ...)
 
 rack_list(backend, tags = NULL, ...)
 
@@ -121,7 +124,7 @@ respectively. \code{rack_capabilities()} returns the named list of flags above.
 frame of versions (columns \code{version}, \code{created}, \code{ref}, newest first).
 \code{as_rack_id()}, \code{rack_upload()} and \code{rack_rename()} return a \code{rack_id};
 \code{rack_download()} a local file path; \code{rack_name()} a string; \code{rack_exists()}
-a scalar logical; \code{rack_content_hash()} the stored payload hash;
+and \code{rack_can_save()} a scalar logical; \code{rack_content_hash()} the stored payload hash;
 \code{rack_tags()}, \code{rack_acl()} and \code{rack_shares()} the stored tags, access
 level and shares. The mutators (\code{rack_set_tags()}, \code{rack_set_acl()},
 \code{rack_share()}, \code{rack_unshare()}, \code{rack_delete()}, \code{rack_purge()}) return
@@ -167,6 +170,16 @@ implemented.
 \item \code{visibility}: \code{rack_acl()} and \code{rack_set_acl()} are implemented.
 \item \code{user_discovery}: \code{rack_find_users()} is implemented.
 }
+}
+
+\section{Saving in place}{
+
+\code{rack_can_save()} tells whether the current user may save a new version of
+an existing record in place. When it returns \code{FALSE}, the workflow menu
+offers only "Save as new workflow" (and Ctrl+S saves as a new workflow).
+The default method returns \code{TRUE}; a backend that restricts who may change
+a record adds a method dispatching on the backend. This only shapes the
+menu: the backend must still refuse a forbidden write itself.
 
 A minimal backend implements only the core create / load / list set --
 \code{as_rack_id()}, \code{rack_upload()}, \code{rack_download()}, \code{rack_exists()},

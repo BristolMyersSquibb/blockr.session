@@ -281,14 +281,15 @@ document.addEventListener('hidden.bs.dropdown', function(event) {
   );
 });
 
-// Ctrl+S saves, Ctrl+Shift+S saves as a new workflow (Cmd on a Mac)
+// Ctrl+S saves, Ctrl+Shift+S saves as a new workflow (Cmd on a Mac). Where
+// the workflow cannot be saved in place there is no Save row, and Ctrl+S
+// saves as a new workflow too.
 document.addEventListener('keydown', function(event) {
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   if (event.key !== 's' && event.key !== 'S') return;
 
-  var target = document.querySelector(
-    event.shiftKey ? '.blockr-save-as-item' : '.blockr-save-item'
-  );
+  var target = (!event.shiftKey && document.querySelector('.blockr-save-item')) ||
+    document.querySelector('.blockr-save-as-item');
   if (!target) return;
 
   event.preventDefault();

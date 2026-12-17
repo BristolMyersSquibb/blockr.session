@@ -113,6 +113,16 @@ manage_project_server <- function(id, board, ...) {
             return()
           }
 
+          # Not the user's to change (rack_can_save()): keep a copy instead
+          if (exists && !can_save_current(target, backend)) {
+            pending_save_mode("fork")
+            show_rack_id_modal(
+              session,
+              default = suggest_copy_id(current_rack_id(), backend)
+            )
+            return()
+          }
+
           if (!exists) {
             pending_save_mode("create")
             show_rack_id_modal(
@@ -351,7 +361,11 @@ manage_project_server <- function(id, board, ...) {
       # The save menu's rows: Save always, Save as and Download once there
       # is a record to fork from or download
       output$save_items <- renderUI(
-        save_items(session$ns, saved = not_null(current_id()))
+        save_items(
+          session$ns,
+          saved = not_null(current_id()),
+          can_save = can_save_current(current_id(), backend)
+        )
       )
 
       # Download the saved workflow as a file, as the backend stores it
@@ -1376,7 +1390,17 @@ navigate_to_board <- function(id, backend, session) {
   )
 }
 
-save_items <- function(ns, saved) {
+# Whether the open record may be saved in place. A failed check keeps Save:
+# the backend still refuses a forbidden write.
+can_save_current <- function(id, backend) {
+  if (is.null(id)) {
+    return(TRUE)
+  }
+  res <- tryCatch(rack_can_save(id, backend), error = function(e) TRUE)
+  !isFALSE(res)
+}
+
+save_items <- function(ns, saved, can_save = TRUE) {
 
   item <- function(id, icon, label, key = NULL, cls = NULL) {
     tags$button(
@@ -1397,11 +1421,14 @@ save_items <- function(ns, saved) {
 
   tagList(
     # Before the first save, Save asks for a name ("Save..."); after, it
-    # saves in place
-    item(
-      "save_btn", "floppy", if (saved) "Save" else "Save\u2026",
-      key = "Mod+S", cls = "blockr-save-item"
-    ),
+    # saves in place, unless the backend refuses (rack_can_save()): then only
+    # Save as is offered, and Ctrl+S saves as
+    if (!saved || can_save) {
+      item(
+        "save_btn", "floppy", if (saved) "Save" else "Save\u2026",
+        key = "Mod+S", cls = "blockr-save-item"
+      )
+    },
     if (saved) {
       tagList(
         item(

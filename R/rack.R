@@ -37,6 +37,14 @@
 #' - `visibility`: `rack_acl()` and `rack_set_acl()` are implemented.
 #' - `user_discovery`: `rack_find_users()` is implemented.
 #'
+#' @section Saving in place:
+#' `rack_can_save()` tells whether the current user may save a new version of
+#' an existing record in place. When it returns `FALSE`, the workflow menu
+#' offers only "Save as new workflow" (and Ctrl+S saves as a new workflow).
+#' The default method returns `TRUE`; a backend that restricts who may change
+#' a record adds a method dispatching on the backend. This only shapes the
+#' menu: the backend must still refuse a forbidden write itself.
+#'
 #' A minimal backend implements only the core create / load / list set --
 #' `as_rack_id()`, `rack_upload()`, `rack_download()`, `rack_exists()`,
 #' `rack_list()`, `rack_info()` and `rack_name()` -- and returns `FALSE` for
@@ -81,7 +89,7 @@
 #' frame of versions (columns `version`, `created`, `ref`, newest first).
 #' `as_rack_id()`, `rack_upload()` and `rack_rename()` return a `rack_id`;
 #' `rack_download()` a local file path; `rack_name()` a string; `rack_exists()`
-#' a scalar logical; `rack_content_hash()` the stored payload hash;
+#' and `rack_can_save()` a scalar logical; `rack_content_hash()` the stored payload hash;
 #' `rack_tags()`, `rack_acl()` and `rack_shares()` the stored tags, access
 #' level and shares. The mutators (`rack_set_tags()`, `rack_set_acl()`,
 #' `rack_share()`, `rack_unshare()`, `rack_delete()`, `rack_purge()`) return
@@ -164,6 +172,13 @@ rack_rename <- function(id, backend, name, ...) UseMethod("rack_rename")
 #' @rdname rack-backend
 #' @export
 rack_exists <- function(id, backend, ...) UseMethod("rack_exists")
+
+#' @rdname rack-backend
+#' @export
+rack_can_save <- function(id, backend, ...) UseMethod("rack_can_save", backend)
+
+#' @export
+rack_can_save.default <- function(id, backend, ...) TRUE
 
 # Format / print ------------------------------------------------------------
 

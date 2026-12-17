@@ -1380,3 +1380,61 @@ test_that("a blank id attempts no write (#101)", {
   expect_false(attempted)
   expect_length(pins::pin_list(backend), 0L)
 })
+
+test_that("a workflow the backend will not save in place offers only Save as", {
+
+  rows <- function(...) {
+    doc <- xml2::read_html(as.character(save_items(NS("project"), ...)))
+    xml2::xml_attr(
+      xml2::xml_find_all(doc, "//*[contains(@class, 'blockr-menu__item')]"),
+      "id"
+    )
+  }
+
+  expect_true("project-save_btn" %in% rows(saved = TRUE))
+  expect_false("project-save_btn" %in% rows(saved = TRUE, can_save = FALSE))
+  expect_true("project-save_as_btn" %in% rows(saved = TRUE, can_save = FALSE))
+
+  # Before the first save, "Save..." names a new workflow: always offered
+  expect_true("project-save_btn" %in% rows(saved = FALSE, can_save = FALSE))
+})
+
+test_that("can_save_current() keeps Save when the check fails", {
+  backend <- pins::board_temp(versioned = TRUE)
+  id <- as_rack_id(list(id = "some-board"), backend)
+
+  expect_true(can_save_current(NULL, backend))
+  expect_true(can_save_current(id, backend))
+
+  local_mocked_bindings(rack_can_save = function(id, backend, ...) FALSE)
+  expect_false(can_save_current(id, backend))
+
+  local_mocked_bindings(rack_can_save = function(id, backend, ...) stop("down"))
+  expect_true(can_save_current(id, backend))
+})
+
+test_that("Save on a workflow the backend will not save in place asks for a copy", {
+  backend <- pins::board_temp(versioned = TRUE)
+  withr::local_options(blockr.session_mgmt_backend = backend)
+
+  rack_create(backend, list(blocks = list()), id = "not-mine", name = "Not mine")
+  local_mocked_bindings(rack_can_save = function(id, backend, ...) FALSE)
+
+  test_board <- new_board(
+    blocks = c(a = new_dataset_block("iris"))
+  )
+
+  testServer(
+    manage_project_server,
+    {
+      session$setInputs(save_btn = 1)
+      session$flushReact()
+      expect_identical(pending_save_mode(), "fork")
+    },
+    args = list(
+      board = reactiveValues(board = test_board, board_id = "not-mine")
+    )
+  )
+
+  expect_equal(nrow(pins::pin_versions(backend, "not-mine")), 1L)
+})
