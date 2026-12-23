@@ -44,7 +44,8 @@ library(blockr.session)
 
 serve(
   new_dock_board(),
-  plugins = custom_plugins(manage_project())
+  plugins = custom_plugins(manage_project()),
+  loader = rack_loader()
 )
 ```
 

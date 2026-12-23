@@ -1378,3 +1378,70 @@ test_that("a blank id attempts no write (#101)", {
   expect_false(attempted)
   expect_length(pins::pin_list(backend), 0L)
 })
+
+test_that("example apps pass rack_loader() so saved workflows open (#150)", {
+  backend <- pins::board_temp(versioned = TRUE)
+  withr::local_options(blockr.session_mgmt_backend = backend)
+
+  saved_board <- new_board(blocks = c(iris_data = new_dataset_block("iris")))
+  testServer(
+    manage_project_server,
+    first_save(session, "saved-one"),
+    args = list(
+      board = reactiveValues(board = saved_board, board_id = "saved-one")
+    )
+  )
+
+  open_saved_body <- function(app) {
+    resp <- app$httpHandler(list(
+      REQUEST_METHOD = "GET",
+      PATH_INFO = "/",
+      QUERY_STRING = "?id=saved-one",
+      rook.input = list(read_lines = function() character())
+    ))
+    expect_equal(resp$status, 200)
+    paste(resp$content, collapse = "\n")
+  }
+
+  core_app <- source(
+    system.file("scripts", "app-core.R", package = "blockr.session"),
+    local = new.env(parent = globalenv())
+  )$value
+  expect_true(grepl("iris_data", open_saved_body(core_app), fixed = TRUE))
+
+  readme_path <- test_path("..", "..", "README.Rmd")
+  if (file.exists(readme_path) && requireNamespace("blockr.dock", quietly = TRUE)) {
+    lines <- readLines(readme_path, warn = FALSE)
+    starts <- which(grepl("^```\\s*r\\b", lines))
+    ends <- which(grepl("^```\\s*$", lines))
+    blocks <- lapply(starts, function(s) {
+      e <- ends[ends > s][1L]
+      lines[(s + 1L):(e - 1L)]
+    })
+    example_code <- Filter(
+      function(b) any(grepl("serve(", b, fixed = TRUE)),
+      blocks
+    )[[1L]]
+    readme_app <- eval(
+      parse(text = example_code),
+      envir = new.env(parent = globalenv())
+    )
+    expect_true(grepl("iris_data", open_saved_body(readme_app), fixed = TRUE))
+  }
+
+  full_path <- system.file("scripts", "app-full.R", package = "blockr.session")
+  if (requireNamespace("blockr.dag", quietly = TRUE)) {
+    full_app <- source(full_path, local = new.env(parent = globalenv()))$value
+    expect_true(grepl("iris_data", open_saved_body(full_app), fixed = TRUE))
+  } else {
+    exprs <- parse(full_path)
+    serve_calls <- Filter(
+      function(e) is.call(e) && identical(e[[1L]], as.name("serve")),
+      as.list(exprs)
+    )
+    expect_length(serve_calls, 1L)
+    mc <- match.call(blockr.core:::serve.board, serve_calls[[1L]])
+    expect_false(is.null(mc$loader))
+    expect_true(is_board_loader(eval(mc$loader, envir = globalenv())))
+  }
+})
